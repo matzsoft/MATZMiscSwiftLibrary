@@ -63,12 +63,7 @@ public enum AppleScriptError: Error, CustomStringConvertible {
 /// - Throws: cantCreateAppleScriptObject
 /// - Returns: An NSDictionary? which contains any errors.
 public func doAppleScript( script: String ) throws -> NSDictionary? {
-    var error: NSDictionary?
-    guard let script = NSAppleScript( source: script ) else {
-        throw AppleScriptError.cantCreateAppleScriptObject
-    }
-    
-    script.executeAndReturnError( &error )
+    let ( _, error ) = try getAppleScriptOutput( script: script )
     return error
 }
 
@@ -79,11 +74,21 @@ public func doAppleScript( script: String ) throws -> NSDictionary? {
 /// - Returns: A tuple of ( NSAppleEventDescriptor, NSDictionary? ) which
 ///  contains the output in the first element and any errors in the second.
 public func getAppleScriptOutput( script: String ) throws -> ( NSAppleEventDescriptor, NSDictionary? ) {
-    var error: NSDictionary?
-    guard let script = NSAppleScript( source: script ) else {
-        throw AppleScriptError.cantCreateAppleScriptObject
+    if Thread.isMainThread {
+        var error: NSDictionary?
+        guard let appleScript = NSAppleScript( source: script ) else {
+            throw AppleScriptError.cantCreateAppleScriptObject
+        }
+        let descriptor = appleScript.executeAndReturnError( &error )
+        return ( descriptor, error )
+    } else {
+        return try DispatchQueue.main.sync {
+            var error: NSDictionary?
+            guard let appleScript = NSAppleScript( source: script ) else {
+                throw AppleScriptError.cantCreateAppleScriptObject
+            }
+            let descriptor = appleScript.executeAndReturnError( &error )
+            return ( descriptor, error )
+        }
     }
-    
-    let descriptor = script.executeAndReturnError( &error )
-    return ( descriptor, error )
 }
